@@ -24,11 +24,7 @@ its4tasks runs in two ways:
 cargo run --release -p its4tasks
 ```
 
-To install it as the `its4tasks` command instead:
-
-```sh
-cargo install --path crates/gui
-```
+To install it, see [Installation](#installation) below.
 
 The first time it starts, the app asks where your board is. Choose **Use a local board**. The board is kept in `~/.local/share/its4tasks/board.sqlite` on Linux, or the matching data directory on other systems. If you used an older version, the board you had there is still yours.
 
@@ -42,6 +38,43 @@ its4tasks --get-board-archived > everything.json
 ```
 
 It reads whichever board the app last opened, local or on a server. For a server, the app must have signed in once. If the server's sign-in service replaces refresh tokens each time they're used, running it while the app is open on that server makes the app ask you to sign in again.
+
+### Installation
+
+There are two ways to install the desktop app: as a package, or with `cargo install`.
+
+**As a package.** A package gives you the app with its menu entry and icon. There are no published releases yet, so build packages yourself with [cargo-packager](https://github.com/crabnebula-dev/cargo-packager):
+
+```sh
+cargo install cargo-packager --locked
+cargo packager --release -p its4tasks
+```
+
+The packages land in `target/release`. On Linux that's a `.deb`, an `.AppImage`, and a `.tar.gz` with a `PKGBUILD` for Arch. On Windows it's an NSIS installer, and on macOS an `its4tasks.app` and a `.dmg`. Each package is built on the system it's for. Install it the way you install any other package.
+
+**With cargo.** `cargo install` only copies the `its4tasks` command into `~/.cargo/bin`. To also get a menu entry and icon, run `its4tasks --install-desktop` after it:
+
+```sh
+cargo install --path crates/gui    # or: cargo install --git https://github.com/joanvyc/its4tasks its4tasks
+its4tasks --install-desktop
+```
+
+This installs for you only and needs no administrator rights. It prints every file it writes:
+
+- **Linux and BSD:** a desktop entry in `~/.local/share/applications` and icons in `~/.local/share/icons/hicolor`. With `XDG_DATA_HOME` set, they go there instead.
+- **Windows:** a Start Menu shortcut in your own Start Menu folder.
+- **macOS:** nothing. A Mac app has to be an `.app` bundle, so use the package.
+
+The menu entry starts the `its4tasks` that ran the command, at its full path. If you move the binary, run `--install-desktop` again.
+
+**To uninstall,** remove the menu entry first, while the command is still there, then the command:
+
+```sh
+its4tasks --uninstall-desktop
+cargo uninstall its4tasks
+```
+
+`--uninstall-desktop` removes exactly the files `--install-desktop` wrote, and nothing else.
 
 ## On a server
 

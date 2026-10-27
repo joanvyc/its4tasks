@@ -16,7 +16,7 @@
 //!   `?archived=true`.
 //! - `GET /api/auth`: how the native app signs in (OAuth), if it can.
 //!   Answered to anyone.
-//! - `/favicon.svg`: the site's icon (`page/favicon.svg`).
+//! - `/favicon.svg`: the site's icon (`crates/gui/assets/icons/its4tasks.svg`).
 //! - `/`: the startup page (`page/index.html`). It checks sign-in and the
 //!   board before loading anything big: signed-out visitors go to sign in,
 //!   new users get the landing page, and everyone else the board app. The
@@ -368,8 +368,9 @@ fn internal(e: Failure) -> Response {
 /// The startup page, served at `/`.
 const PAGE: &str = include_str!("page/index.html");
 
-/// The site's icon: four focus cards, one in hand.
-const FAVICON: &str = include_str!("page/favicon.svg");
+/// The site's icon: four focus cards, one in hand. It's the desktop app's
+/// too, so it's kept with the app's other icons.
+const FAVICON: &str = include_str!("../../gui/assets/icons/its4tasks.svg");
 
 async fn web(State(state): State<Shared>, uri: Uri, headers: HeaderMap) -> Response {
     let path = uri.path().trim_start_matches('/');

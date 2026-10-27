@@ -24,11 +24,36 @@ tokio.workspace = true
 ureq.workspace = true
 webbrowser.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+# The Start Menu shortcut of `its4tasks --install-desktop`.
+mslnk = "0.1.8"
+
+[target.'cfg(windows)'.build-dependencies]
+# The executable's icon (see build.rs).
+winresource = "0.1.34"
+
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 ehttp.workspace = true
 js-sys.workspace = true
 wasm-bindgen-futures.workspace = true
 web-sys = { workspace = true, features = ["Blob", "BlobPropertyBag", "console", "Document", "Element", "HtmlAnchorElement", "HtmlCanvasElement", "HtmlElement", "Location", "Storage", "Url", "Window"] }
+
+# `cargo packager --release` (cargo install cargo-packager): native packages,
+# deb and AppImage on Linux, NSIS on Windows, .app and DMG on macOS, in
+# target/release. Packages name their entry and icons after the binary, so
+# their desktop entry matches the window's app id with StartupWMClass (see
+# assets/packager.desktop.hbs).
+[package.metadata.packager]
+product-name = "its4tasks"
+identifier = "io.github.joanvyc.its4tasks"
+description = "Four tasks in focus, the rest in a list"
+homepage = "https://github.com/joanvyc/its4tasks"
+authors = ["Joan Vinyals Ylla Catala"]
+category = "Productivity"
+before-packaging-command = "cargo build --release -p its4tasks"
+binaries = [{ path = "its4tasks", main = true }]
+icons = ["assets/icons/*.png"]
+deb = { desktop-template = "assets/packager.desktop.hbs" }
 
 [dev-dependencies]
 its4tasks-server.workspace = true

@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=its4tasks
+GenericName=Todo board
+Comment=Four tasks in focus, the rest in a list
+Exec=@EXEC@
+Icon=@ICON@
+Terminal=false
+Categories=Office;ProjectManagement;
+Keywords=todo;tasks;board;
+StartupNotify=true
+StartupWMClass=io.github.joanvyc.its4tasks

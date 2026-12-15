@@ -1197,6 +1197,19 @@ impl Board {
             .collect()
     }
 
+    /// The tasks `id` is a subtask of, root first and its parent last: empty
+    /// for a root. At most as many as there are tasks, in case of a cycle.
+    pub fn ancestors(&self, id: Uuid) -> Vec<Uuid> {
+        let mut up = Vec::new();
+        let mut next = self.task(id).and_then(|t| t.parent);
+        while let Some(p) = next.filter(|_| up.len() < self.tasks.len()) {
+            up.push(p);
+            next = self.task(p).and_then(|t| t.parent);
+        }
+        up.reverse();
+        up
+    }
+
     /// The root task of the tree `id` is in: `id` itself if it's a root.
     pub fn root(&self, id: Uuid) -> Uuid {
         let parents: HashMap<Uuid, Uuid> = self
@@ -2010,6 +2023,15 @@ mod tests {
         b.set_parent(n(2), Some(n(0)));
         b.set_parent(n(3), Some(n(1)));
         b
+    }
+
+    #[test]
+    fn ancestors_go_from_the_root_to_the_parent() {
+        let b = tree();
+        assert!(b.ancestors(n(0)).is_empty());
+        assert_eq!(b.ancestors(n(2)), [n(0)]);
+        assert_eq!(b.ancestors(n(3)), [n(0), n(1)]);
+        assert!(b.ancestors(n(99)).is_empty());
     }
 
     #[test]

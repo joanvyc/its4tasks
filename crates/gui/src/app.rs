@@ -185,6 +185,36 @@ fn link_label(ui: &mut egui::Ui, salt: &str, text: &str) -> egui::Response {
     .inner
 }
 
+/// `prefix`, then `titles` (root first) joined with " › ", as small text
+/// that fits `ui`'s width: titles are dropped from the root end, with "…"
+/// in their place, so the last one stays. If that alone doesn't fit either,
+/// it's left for the label to truncate.
+fn fit_path(ui: &egui::Ui, prefix: &str, titles: &[String]) -> String {
+    let font = TextStyle::Small.resolve(ui.style());
+    let width = ui.available_width();
+    let path = |skip: usize| {
+        let shown = titles[skip..].iter().map(String::as_str);
+        let parts: Vec<&str> = if skip > 0 {
+            iter::once("…").chain(shown).collect()
+        } else {
+            shown.collect()
+        };
+        match parts.is_empty() {
+            true => prefix.to_owned(),
+            false => format!("{prefix} · {}", parts.join(" › ")),
+        }
+    };
+    (0..titles.len().max(1))
+        .map(path)
+        .find(|text| {
+            let galley =
+                ui.painter()
+                    .layout_no_wrap(text.clone(), font.clone(), Color32::PLACEHOLDER);
+            galley.size().x <= width
+        })
+        .unwrap_or_else(|| path(titles.len().saturating_sub(1)))
+}
+
 fn task_menu_items(ui: &mut egui::Ui, task_id: Uuid, is_subtask: bool, actions: &mut Vec<Action>) {
     if ui.button("Add subtask…").clicked() {
         actions.push(Action::AddSubtask(task_id, String::new()));
@@ -1838,16 +1868,24 @@ impl TodoApp {
         // The background (and glow) is painted into this slot once the card's rect
         // is known, so it stays behind the card's contents.
         let background = ui.painter().add(Shape::Noop);
-        // What an empty slot suggests: id, title, state and last update.
+        // What an empty slot suggests: id, title, state, last update, and the
+        // titles of the tasks it's a subtask of, root first.
         let suggestion = self.suggested[slot]
             .filter(|_| !has_task)
             .and_then(|id| self.api.board().task(id))
             .map(|t| {
+                let board = self.api.board();
+                let parents: Vec<String> = board
+                    .ancestors(t.id)
+                    .into_iter()
+                    .filter_map(|p| Some(board.task(p)?.title.clone()))
+                    .collect();
                 (
                     t.id,
                     t.title.clone(),
-                    self.api.board().state(t.id),
+                    board.state(t.id),
                     t.updated_at,
+                    parents,
                 )
             });
         let mut skip = None;
@@ -1861,7 +1899,7 @@ impl TodoApp {
             ui.set_min_size(content);
             ui.set_max_size(content);
             let Some(task) = task_id.and_then(|id| self.api.board().task(id)) else {
-                let Some((id, title, state, updated_at)) = &suggestion else {
+                let Some((id, title, state, updated_at, parents)) = &suggestion else {
                     ui.centered_and_justified(|ui| {
                         ui.weak("Drop a task here or press → in the list");
                     });
@@ -1869,7 +1907,11 @@ impl TodoApp {
                 };
                 ui.scope(|ui| {
                     ui.multiply_opacity(SUGGESTION_OPACITY);
-                    ui.label(RichText::new("Suggested").small().weak());
+                    let path = fit_path(ui, "Suggested", parents);
+                    let label = ui.add(Label::new(RichText::new(path).small().weak()).truncate());
+                    if !parents.is_empty() {
+                        label.on_hover_text(format!("Subtask of {}", parents.join(" › ")));
+                    }
                     ui.add(Label::new(RichText::new(title).heading()).truncate());
                     ui.horizontal(|ui| {
                         let color = state_text_color(*state, &visuals);

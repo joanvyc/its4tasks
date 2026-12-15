@@ -1112,6 +1112,50 @@ impl Board {
             .map(|(i, _)| i)
     }
 
+    /// The tasks an empty slot may suggest, in the order to suggest them:
+    /// open, not in focus and not blocked. Those never skipped come first,
+    /// updated longest ago first; then the skipped ones, in the order they
+    /// were skipped (`skipped` is oldest skip first), so a skip puts a task
+    /// last. `skipped` has no task twice.
+    pub fn suggestion_order(&self, skipped: &[Uuid]) -> Vec<Uuid> {
+        let mut fresh: Vec<&Task> = self
+            .tasks
+            .iter()
+            .filter(|t| self.suggestable(t.id) && !skipped.contains(&t.id))
+            .collect();
+        fresh.sort_by_key(|t| (t.updated_at, t.id));
+        let skipped = skipped.iter().copied().filter(|&id| self.suggestable(id));
+        fresh.into_iter().map(|t| t.id).chain(skipped).collect()
+    }
+
+    fn suggestable(&self, id: Uuid) -> bool {
+        self.task(id).is_some_and(|t| !t.done)
+            && self.slot_of(id).is_none()
+            && self.state(id) != TaskState::Blocked
+    }
+
+    /// Update the task each empty slot suggests (`shown`, by slot). A slot
+    /// keeps its suggestion while it's still one (see `suggestion_order`)
+    /// and no earlier slot shows it, so a skip in one slot leaves the others
+    /// alone. Filled slots suggest nothing, and the rest get the first
+    /// suggestions no other slot shows.
+    pub fn suggest(&self, shown: &mut [Option<Uuid>; SLOT_COUNT], skipped: &[Uuid]) {
+        let order = self.suggestion_order(skipped);
+        for i in 0..SLOT_COUNT {
+            if self.slots[i].is_some()
+                || shown[i].is_some_and(|id| !order.contains(&id) || shown[..i].contains(&Some(id)))
+            {
+                shown[i] = None;
+            }
+        }
+        let mut next = order.into_iter();
+        for i in 0..SLOT_COUNT {
+            if self.slots[i].is_none() && shown[i].is_none() {
+                shown[i] = next.by_ref().find(|id| !shown.contains(&Some(*id)));
+            }
+        }
+    }
+
     pub fn unfocus(&mut self, slot: usize) {
         if let Some(s) = self.slots.get_mut(slot) {
             *s = None;
@@ -1344,6 +1388,80 @@ mod tests {
         // Used slots come after unused ones, oldest use first; empty ones never.
         assert_eq!(b.lru_slot(&[3, 2, 0, 0]), Some(3));
         assert_eq!(b.lru_slot(&[3, 2, 0, 4]), Some(1));
+    }
+
+    /// `count` tasks, task `i` updated `i` hours after the first.
+    fn aged_board(count: usize) -> Board {
+        let t0 = Utc::now() - TimeDelta::days(1);
+        let mut b = board_with(count);
+        for i in 0..count {
+            b.task_mut(n(i as u128)).unwrap().updated_at = t0 + TimeDelta::hours(i as i64);
+        }
+        b
+    }
+
+    #[test]
+    fn suggestions_are_open_unfocused_unblocked_tasks_oldest_first() {
+        let mut b = aged_board(7);
+        // Updated longest ago last in the list, to show the order isn't the list's.
+        b.task_mut(n(6)).unwrap().updated_at -= TimeDelta::days(1);
+        assert_eq!(b.suggestion_order(&[]), [6, 0, 1, 2, 3, 4, 5].map(n));
+
+        b.task_mut(n(0)).unwrap().done = true;
+        b.focus(n(1));
+        let now = Utc::now();
+        b.task_mut(n(2))
+            .unwrap()
+            .post("waiting", MessageKind::Block, now);
+        // Task 3's only open subtask is blocked, so it is too.
+        b.set_parent(n(4), Some(n(3)));
+        b.task_mut(n(4))
+            .unwrap()
+            .post("waiting", MessageKind::Block, now);
+        assert_eq!(b.suggestion_order(&[]), [6, 5].map(n));
+    }
+
+    #[test]
+    fn skipped_suggestions_go_last_in_skip_order() {
+        let mut b = aged_board(4);
+        assert_eq!(b.suggestion_order(&[n(1), n(0)]), [2, 3, 1, 0].map(n));
+        // A skipped task that can't be suggested any more is left out.
+        b.task_mut(n(1)).unwrap().done = true;
+        assert_eq!(b.suggestion_order(&[n(1), n(0)]), [2, 3, 0].map(n));
+    }
+
+    #[test]
+    fn suggest_keeps_each_slot_on_its_own_task() {
+        let mut b = aged_board(6);
+        b.focus_into(1, n(5));
+        let mut shown = [None; SLOT_COUNT];
+        b.suggest(&mut shown, &[]);
+        assert_eq!(shown, [Some(n(0)), None, Some(n(1)), Some(n(2))]);
+
+        // Skipping slot 2's task gives it the next one and leaves the others be.
+        shown[2] = None;
+        b.suggest(&mut shown, &[n(1)]);
+        assert_eq!(shown, [Some(n(0)), None, Some(n(3)), Some(n(2))]);
+
+        // Opening a suggestion: its slot is filled and suggests nothing.
+        b.focus_into(0, n(0));
+        b.suggest(&mut shown, &[n(1)]);
+        assert_eq!(shown, [None, None, Some(n(3)), Some(n(2))]);
+
+        // A suggestion that's no longer one is replaced; with too few, slots stay empty.
+        b.task_mut(n(3)).unwrap().done = true;
+        b.task_mut(n(4)).unwrap().done = true;
+        b.suggest(&mut shown, &[n(1)]);
+        assert_eq!(shown, [None, None, Some(n(1)), Some(n(2))]);
+        b.task_mut(n(1)).unwrap().done = true;
+        b.suggest(&mut shown, &[n(1)]);
+        assert_eq!(shown, [None, None, None, Some(n(2))]);
+
+        // Two slots showing the same task (say, a stale copy): the later one moves on.
+        b.task_mut(n(1)).unwrap().done = false;
+        let mut shown = [None, None, Some(n(2)), Some(n(2))];
+        b.suggest(&mut shown, &[]);
+        assert_eq!(shown, [None, None, Some(n(2)), Some(n(1))]);
     }
 
     #[test]

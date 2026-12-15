@@ -28,6 +28,8 @@ const CARD_GAP: f32 = 12.0;
 const CARD_MARGIN: i8 = 14;
 const CARD_RADIUS: f32 = 10.0;
 const CARD_GLOW_WIDTH: f32 = 16.0;
+/// How strongly a suggested task shows in an empty card, next to a focused one.
+const SUGGESTION_OPACITY: f32 = 0.45;
 const COMMENT_RADIUS: f32 = 4.0;
 const ROW_RADIUS: f32 = 4.0;
 const ROW_GLOW_WIDTH: f32 = 6.0;
@@ -1062,6 +1064,10 @@ pub struct TodoApp {
     /// least recently used one. 0 for not yet this session.
     slot_used: [u64; SLOT_COUNT],
     use_tick: u64,
+    /// The task each empty slot suggests (see `Board::suggest`).
+    suggested: [Option<Uuid>; SLOT_COUNT],
+    /// Suggestions skipped this session, oldest skip first, each once.
+    skipped: Vec<Uuid>,
     /// The card flashing after navigating to it, and since when (egui time).
     flash: Option<(usize, f64)>,
     /// The card the open "Replace highlighted task" menu would replace.
@@ -1112,6 +1118,8 @@ impl TodoApp {
             kept: Instant::now(),
             slot_used: [0; SLOT_COUNT],
             use_tick: 0,
+            suggested: [None; SLOT_COUNT],
+            skipped: Vec::new(),
             flash: None,
             replacing: None,
         }
@@ -1771,6 +1779,7 @@ impl TodoApp {
             ((area.width() - CARD_GAP) / 2.0).max(0.0),
             ((area.height() - CARD_GAP) / 2.0).max(0.0),
         );
+        self.api.board().suggest(&mut self.suggested, &self.skipped);
         for slot in 0..SLOT_COUNT {
             let (col, row) = ((slot % 2) as f32, (slot / 2) as f32);
             let min = area.min + Vec2::new(col * (cell.x + CARD_GAP), row * (cell.y + CARD_GAP));
@@ -1829,6 +1838,19 @@ impl TodoApp {
         // The background (and glow) is painted into this slot once the card's rect
         // is known, so it stays behind the card's contents.
         let background = ui.painter().add(Shape::Noop);
+        // What an empty slot suggests: id, title, state and last update.
+        let suggestion = self.suggested[slot]
+            .filter(|_| !has_task)
+            .and_then(|id| self.api.board().task(id))
+            .map(|t| {
+                (
+                    t.id,
+                    t.title.clone(),
+                    self.api.board().state(t.id),
+                    t.updated_at,
+                )
+            });
+        let mut skip = None;
         let frame = Frame::new()
             .inner_margin(Margin::same(CARD_MARGIN))
             .corner_radius(CARD_RADIUS)
@@ -1839,9 +1861,43 @@ impl TodoApp {
             ui.set_min_size(content);
             ui.set_max_size(content);
             let Some(task) = task_id.and_then(|id| self.api.board().task(id)) else {
-                ui.centered_and_justified(|ui| {
-                    ui.weak("Drop a task here or press → in the list");
+                let Some((id, title, state, updated_at)) = &suggestion else {
+                    ui.centered_and_justified(|ui| {
+                        ui.weak("Drop a task here or press → in the list");
+                    });
+                    return;
+                };
+                ui.scope(|ui| {
+                    ui.multiply_opacity(SUGGESTION_OPACITY);
+                    ui.label(RichText::new("Suggested").small().weak());
+                    ui.add(Label::new(RichText::new(title).heading()).truncate());
+                    ui.horizontal(|ui| {
+                        let color = state_text_color(*state, &visuals);
+                        ui.label(RichText::new(state.label()).small().strong().color(color));
+                        let age = ago_text(now - *updated_at);
+                        ui.label(RichText::new(format!("· updated {age}")).small())
+                            .on_hover_text(format!("Last updated {}", local_time(*updated_at)));
+                    });
                 });
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    if ui
+                        .button("Skip")
+                        .on_hover_text("Suggest the next task, and this one after all the others")
+                        .clicked()
+                    {
+                        skip = Some(*id);
+                    }
+                    if ui
+                        .button("Open")
+                        .on_hover_text("Bring this task into focus here")
+                        .clicked()
+                    {
+                        actions.push(Change::FocusInto { slot, task: *id }.into());
+                    }
+                });
+                ui.add_space(8.0);
+                ui.weak("Or drop a task here, or press → in the list");
                 return;
             };
             ui.horizontal(|ui| {
@@ -2256,6 +2312,11 @@ impl TodoApp {
         }
         if let Some(id) = dropped {
             actions.push(Change::FocusInto { slot, task: *id }.into());
+        }
+        if let Some(id) = skip {
+            self.skipped.retain(|&s| s != id);
+            self.skipped.push(id);
+            self.suggested[slot] = None;
         }
     }
 

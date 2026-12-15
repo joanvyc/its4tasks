@@ -7,30 +7,56 @@ version = "0.1.0"
 edition = "2024"
 
 [workspace.dependencies]
+# The model, API changes and import/export, shared by the server and the GUI.
 its4tasks-core = { path = "crates/core" }
+# The server, which the native app also runs in-process for a local board.
 its4tasks-server = { path = "crates/server" }
+# The HTTP server: the API and web GUI (server), and the fake authority (dev-auth).
 axum = "0.8.9"
+# JWT parts and Clerk's publishable key (server), PKCE challenges (native OAuth, dev-auth).
 base64 = "0.23.1"
+# Timestamps on tasks and comments, the log's days and weeks, and token expiry.
 chrono = { version = "0.4.45", features = ["serde"] }
+# Per-user data and config directories: board.sqlite, config.json, server.sqlite, desktop entries.
 directories = "6.0.0"
+# The GUI, native and in the browser (egui).
 eframe = "0.37.0"
+# Native file dialogs for importing an its4tasks.json and saving an export.
 rfd = "0.17.2"
+# Browser: JavaScript values for fetch, downloads and the page's its4tasksAuth.
 js-sys = "0.3.106"
-jsonwebtoken = { version = "10.4.0", default-features = false, features = ["rust_crypto", "use_pem"] }
+# Checking the signatures of sign-in tokens (server), and signing test tokens (dev-auth).
+jsonwebtoken = { version = "12.0.0", default-features = false, features = ["rust_crypto", "use_pem"] }
+# Browser: the GUI's requests to the server, through fetch().
 ehttp = { version = "0.7.1", features = ["json"] }
+# Blocking HTTP: the native GUI's requests and OAuth sign-in, and fetching the JWKS (server).
 ureq = { version = "3.4.2", features = ["json"] }
+# Baking the web GUI's files (crates/gui/dist) into the release server binary.
 rust-embed = { version = "8.13.0", features = ["mime-guess"] }
+# Storing boards and users in SQLite or Postgres.
 # The database backends are features of its4tasks-server (sqlite, postgres).
 sea-orm = { version = "2.0.4", default-features = false, features = ["runtime-tokio-rustls", "macros", "with-chrono"] }
+# The database schema's migrations.
 sea-orm-migration = { version = "2.0.4", default-features = false, features = ["runtime-tokio-rustls"] }
+# (De)serializing boards, changes, settings and tokens.
 serde = { version = "1.0.229", features = ["derive"] }
+# The JSON format of the API, its4tasks.json files and config.json.
 serde_json = "1.0.154"
+# PKCE's SHA-256 code challenge (native OAuth, dev-auth).
 sha2 = "0.11.1"
+# Tests: throwaway directories and databases.
 tempfile = "3.27.0"
+# Tests: sending requests straight to an axum router (`oneshot`).
 tower = { version = "0.5.2", features = ["util"] }
+# The async runtime under axum and sea-orm, and the native app's in-process local server.
 tokio = { version = "1.54.1", features = ["macros", "net", "rt", "rt-multi-thread", "time"] }
+# Ids of tasks (time-ordered v7) and comments (v4).
 uuid = { version = "1.28.0", features = ["v4", "v7", "serde"] }
+# Browser: starting the app and requests as async tasks, and awaiting the page's token promise.
 wasm-bindgen-futures = "0.4.79"
+# Native: opening the browser to sign in to a server.
 webbrowser = "1.2.4"
+# Browser: the DOM, localStorage, the canvas and download links.
 web-sys = "0.3.106"
+# `Instant` that also works in the browser, where std's panics.
 web-time = "1.1.0"

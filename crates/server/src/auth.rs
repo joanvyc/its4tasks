@@ -6,10 +6,10 @@
 //! The native app's local mode has no authority: its in-process server
 //! trusts one random secret instead, which stands for the local user.
 //!
-//! Tokens are read here rather than with `jsonwebtoken::decode`, which only
-//! takes extra header fields that are strings: Clerk's renewed tokens have
-//! numeric ones, and were all refused. jsonwebtoken still checks the
-//! signatures.
+//! Tokens are read here rather than with `jsonwebtoken::decode`, which
+//! before version 12 only took extra header fields that are strings:
+//! Clerk's renewed tokens have numeric ones, and were all refused.
+//! jsonwebtoken still checks the signatures.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
@@ -536,8 +536,6 @@ mod tests {
         let now = get_current_timestamp();
         let (header, claims) = clerk_like(now);
         let token = token(&header, &claims);
-        // What jsonwebtoken itself makes of it, and why we read tokens here.
-        assert!(jsonwebtoken::decode_header(&token).is_err());
         assert_eq!(verify(&jwt(None), &token).await.unwrap(), "user_x");
     }
 

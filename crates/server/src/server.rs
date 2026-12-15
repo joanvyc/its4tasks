@@ -588,7 +588,7 @@ mod tests {
         let forged = encode(
             &header,
             &json!({ "iss": ISSUER, "sub": "alice", "exp": exp }),
-            &EncodingKey::from_secret(b"guess"),
+            &EncodingKey::from_secret(b"guess").unwrap(),
         )
         .unwrap();
         assert_eq!(
